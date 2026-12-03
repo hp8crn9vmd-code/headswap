@@ -1,0 +1,37 @@
+Source: android/app/src/main/java/com/yegorkapomidorka/headswap/MainActivity.kt
+Commit: 9d7d052b06b9e431ce1571e42f06eed01367897d
+Exact line excerpts, not a standalone buildable file.
+
+--- lines 63–70 ---
+    private val permReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != ACTION_PERMISSION) return
+            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+            AppLog.i("результат requestPermission: granted=$granted")
+            if (granted) Actions.startBridge(this@MainActivity)
+        }
+    }
+
+--- lines 336–349 ---
+        if (intent?.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
+            val acc = accessoryFromIntent(intent)
+            AppLog.i("== USB_ACCESSORY_ATTACHED, в intent: ${if (acc != null) describe(acc) else "аксессуара нет"}")
+        }
+        Actions.scan(this, reason)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun accessoryFromIntent(intent: Intent): UsbAccessory? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
+        else intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY)
+
+    companion object {
+        const val ACTION_PERMISSION = "com.yegorkapomidorka.headswap.USB_PERMISSION"
+
+--- lines 359–364 ---
+        /** Все поля аксессуара одной строкой. Серийник без разрешения на аксессуар бросает SecurityException. */
+        fun describe(a: UsbAccessory): String {
+            val serial = try { "\"${a.serial}\"" } catch (_: SecurityException) { "(нет разрешения)" }
+            return "manufacturer=\"${a.manufacturer}\" model=\"${a.model}\" description=\"${a.description}\" " +
+                "version=\"${a.version}\" uri=\"${a.uri}\" serial=$serial"
+        }

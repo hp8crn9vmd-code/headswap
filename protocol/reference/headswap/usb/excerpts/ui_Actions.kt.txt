@@ -1,0 +1,44 @@
+Source: android/app/src/main/java/com/yegorkapomidorka/headswap/ui/Actions.kt
+Commit: 9d7d052b06b9e431ce1571e42f06eed01367897d
+Exact line excerpts, not a standalone buildable file.
+
+--- lines 34–72 ---
+    /** Сканировать: показать и залогировать все поля аксессуара; без разрешения запросить; с разрешением запустить сервис. */
+    fun scan(ctx: Context, reason: String) {
+        val usb = ctx.getSystemService(UsbManager::class.java)
+        AppLog.i("сканирование ($reason)")
+        val list = usb.accessoryList
+        if (list == null || list.isEmpty()) {
+            AppLog.i("аксессуар не найден (getAccessoryList=${if (list == null) "null" else "[]"})")
+            CarLifeState.accessory = "не найден"
+            CarLifeState.status = "ждём аксессуар"
+            return
+        }
+        for ((i, acc) in list.withIndex()) {
+            AppLog.i("аксессуар[$i]: ${MainActivity.describe(acc)} hasPermission=${usb.hasPermission(acc)}")
+            val isBaidu = acc.manufacturer == "Baidu" && acc.model == "CarLife"
+            AppLog.i("  строки Baidu/CarLife: ${if (isBaidu) "да" else "НЕТ (другие строки, смотри выше)"}")
+        }
+        val acc = list[0]
+        CarLifeState.accessory = MainActivity.describe(acc)
+        if (usb.hasPermission(acc)) {
+            startBridge(ctx)
+        } else {
+            AppLog.i("прошу разрешение на аксессуар")
+            val pi = PendingIntent.getBroadcast(
+                ctx, 0, Intent(MainActivity.ACTION_PERMISSION).setPackage(ctx.packageName),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            usb.requestPermission(acc, pi)
+        }
+    }
+
+    fun startBridge(ctx: Context) {
+        AppLog.i("запускаю сервис")
+        ctx.startForegroundService(Intent(ctx, BridgeService::class.java))
+    }
+
+    fun stopBridge(ctx: Context) {
+        AppLog.i("кнопка Стоп")
+        ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_STOP))
+    }

@@ -1,0 +1,51 @@
+Source: android/app/src/main/java/com/yegorkapomidorka/headswap/BridgeService.kt
+Commit: 9d7d052b06b9e431ce1571e42f06eed01367897d
+Exact line excerpts, not a standalone buildable file.
+
+--- lines 191–204 ---
+    private val detachReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == UsbManager.ACTION_USB_ACCESSORY_DETACHED) {
+                AppLog.i("USB_ACCESSORY_DETACHED")
+                if (sessionMode == BridgeMode.DESKTOP) {
+                    // старое сообщение не должно гасить новый аксессуар или беспроводную сессию: отсутствие проверяем по списку
+                    observePhysicalUsbDetach("USB accessory detached broadcast")
+                    return
+                }
+                // беспроводную сессию отключение USB-аксессуара не касается
+                session?.takeIf { it.transportKind == TransportCaps.USB_AOA.kind }?.close("аксессуар отключён (broadcast)")
+            }
+        }
+    }
+
+--- lines 406–432 ---
+        val usb = getSystemService(UsbManager::class.java)
+        val acc = usb.accessoryList?.firstOrNull()
+        if (acc == null) {
+            AppLog.i("сервис: аксессуара нет, останавливаюсь")
+            CarLifeState.status = "аксессуара нет"
+            failStart()
+            return
+        }
+        if (!usb.hasPermission(acc)) {
+            AppLog.i("сервис: нет разрешения на аксессуар, останавливаюсь")
+            CarLifeState.status = "нет разрешения на аксессуар"
+            failStart()
+            return
+        }
+        val pfd = try {
+            usb.openAccessory(acc)
+        } catch (e: Exception) {
+            AppLog.e("openAccessory", e)
+            null
+        }
+        if (pfd == null) {
+            AppLog.i("сервис: openAccessory вернул null")
+            CarLifeState.status = "openAccessory: ошибка"
+            failStart()
+            return
+        }
+        AppLog.i("сервис: аксессуар открыт: ${MainActivity.describe(acc)}")
+
+--- lines 446–446 ---
+        startSession(StreamTransport.fromPfd(pfd, TransportCaps.USB_AOA, MainActivity.describe(acc)))
