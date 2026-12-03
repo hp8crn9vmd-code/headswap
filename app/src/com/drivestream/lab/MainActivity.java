@@ -100,7 +100,7 @@ public final class MainActivity extends Activity {
         scroll.addView(body);
         text(body,"DriveStream",34,TEXT,true);
         text(body,"USB  /  CARLIFE  /  LAB",13,ACCENT,true);
-        text(body,s("LAB • 0.1.0","نسخة مختبرية • 0.1.0"),14,MUTED,false);
+        text(body,s("LAB • 0.2.0","نسخة مختبرية • 0.2.0"),14,MUTED,false);
         LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(0);body.addView(tabs);
         LinearLayout connection=panel(body);
         text(connection,s("01   Connection","01   الاتصال"),20,TEXT,true);
@@ -208,14 +208,20 @@ public final class MainActivity extends Activity {
         mgr.getMemoryInfo(memory);
         thermal.update(SystemClock.elapsedRealtime(),power.getCurrentThermalStatus());
         boolean constrained=memory.lowMemory||power.isPowerSaveMode()||thermal.level()!=ThermalGovernor.Level.NORMAL;
-        int mode=RuntimePolicy.choose(settings.mode(),videoMode.getSelectedItemPosition(),observedW,observedH,observedFps,constrained);
-        int[] m=RuntimePolicy.MODES[mode];
+        RuntimePolicy.Mode policy=settings.mode();
+        int[] prior=settings.historicalMode();
+        int[] manual=RuntimePolicy.MODES[Math.max(0,Math.min(3,videoMode.getSelectedItemPosition()))];
+        final int[] requested=policy==RuntimePolicy.Mode.MANUAL?manual:prior!=null?prior:manual;
+        final boolean conservative=constrained||policy==RuntimePolicy.Mode.SAFE;
         videoResult.setText(s("Encoding actual app-owned pixels…","يجري ترميز إطارات التطبيق الفعلية…"));
         new Thread(()->{
             String result;
             try{
-                NativeVideoEngine.Result r=NativeVideoEngine.run(m[0],m[1],m[2],ar,videoCancel);
-                result=s("Requested: ","المطلوب: ")+r.w+" × "+r.h+" @ "+r.fps
+                ScreenModes.Mode selected=ScreenModes.select(requested[0],requested[1],requested[2],conservative,CodecCatalog::supported);
+                if(selected==null)throw new java.io.IOException("no local compatible mode");
+                NativeVideoEngine.Result r=NativeVideoEngine.run(selected.w,selected.h,selected.fps,ar,videoCancel);
+                result=s("Requested: ","المطلوب: ")+requested[0]+" × "+requested[1]+" @ "+requested[2]
+                    +"\n"+s("Locally supported choice: ","الاختيار المدعوم محلياً: ")+selected
                     +"\n"+s("Applied locally: ","المطبق محلياً: ")+r.codec+" / "+r.bitrate+" bit/s"
                     +"\n"+s("Measured output: ","المخرجات المقاسة: ")+r.frames+" frames / "+r.bytes+" bytes / "+r.ms+" ms"
                     +"\n"+s("Decoded locally: ","فك الترميز محلياً: ")+r.decoded+" frames / "+r.decodeMs+" ms / "+r.decoder
@@ -299,6 +305,7 @@ public final class MainActivity extends Activity {
                     +"\n"+s("Command frames: ","إطارات الأوامر: ")+shown.commands
                     +"\n"+s("Peer protocol version: ","إصدار بروتوكول الطرف الآخر: ")+shown.version
                     +"\n"+s("Sent bytes: ","البايتات المرسلة: ")+shown.sentBytes
+                    +"\n"+s("USB writes: ","عمليات كتابة USB: ")+shown.writeCalls
                     +"\n"+s("Negotiation: ","التفاوض: ")+shown.negotiation
                     +"\n"+s("Authentication: ","المصادقة: ")+(shown.auth.equals("PROVIDER_UNAVAILABLE")?s("Authorized Baidu provider required","يتطلب اعتماد Baidu مصرحاً به"):shown.auth)
                     +"\n"+s("Feature negotiation: ","التفاوض على الإمكانيات: ")+shown.features

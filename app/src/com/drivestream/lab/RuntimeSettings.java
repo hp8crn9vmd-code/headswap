@@ -21,10 +21,15 @@ final class RuntimeSettings {
         prefs.edit().putInt("w",w).putInt("h",h).putInt("fps",fps)
             .putLong("observed",System.currentTimeMillis()).apply();
     }
-    String historical(){
+    int[] historicalMode(){
         long t=prefs.getLong("observed",0),now=System.currentTimeMillis();
-        if(t<=0||now<t||now-t>=TTL)return "none";
-        return prefs.getInt("w",0)+" × "+prefs.getInt("h",0)+" @ "+prefs.getInt("fps",0)+" fps (historical request only)";
+        if(t<=0||now<t||now-t>=TTL)return null;
+        int w=prefs.getInt("w",0),h=prefs.getInt("h",0),fps=prefs.getInt("fps",0);
+        if(w<16||h<16||w>4096||h>4096||fps<1||fps>60)return null;
+        return new int[]{w,h,fps};
+    }
+    String historical(){
+        int[] m=historicalMode();return m==null?"none":m[0]+" × "+m[1]+" @ "+m[2]+" fps (historical request only)";
     }
     void rememberApp(int app){
         if(app>=0&&app<5)prefs.edit().putInt("last_app",app).putLong("last_app_time",System.currentTimeMillis()).apply();

@@ -22,7 +22,7 @@ final class AccessorySession {
     private final AtomicBoolean cancelled=new AtomicBoolean(false);
     volatile String state="Opening USB",version="not received",negotiation="WAIT_VERSION";
     volatile String videoRequest="not received",encoderSupport="unknown";
-    volatile long bytes,sentBytes,frames,commands;
+    volatile long bytes,sentBytes,frames,commands,writeCalls;
     volatile int screenWidth,screenHeight,screenFps;
     volatile boolean finished,protocolRejected;
     volatile String auth="not observed",features="NOT_REQUESTED";
@@ -53,10 +53,10 @@ final class AccessorySession {
                 if((p.revents&OsConstants.POLLOUT)==0)continue;
                 if(cancelled.get()||!current(usb,selected))throw new IOException("USB changed");
                 int n;
-                try{n=Os.write(fd,packet,offset,packet.length-offset);}
+                try{n=Os.write(fd,packet,offset,UsbWritePlan.next(packet.length,offset));}
                 catch(android.system.ErrnoException e){if(e.errno==OsConstants.EAGAIN||e.errno==OsConstants.EINTR)continue;throw e;}
                 if(n<=0)throw new IOException("USB write made no progress");
-                offset+=n;sentBytes+=n;
+                offset+=n;sentBytes+=n;writeCalls++;
             }
         }catch(android.system.ErrnoException e){throw new IOException("USB write failed",e);}
         finally{java.util.Arrays.fill(packet,(byte)0);}
@@ -65,18 +65,8 @@ final class AccessorySession {
         videoRequest=w+" × "+h+" @ "+fps+" fps";
         screenWidth=w;screenHeight=h;screenFps=fps;
         try{
-            boolean found=false;
-            for(MediaCodecInfo info:new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()){
-                if(!info.isEncoder())continue;
-                for(String type:info.getSupportedTypes()){
-                    if(!"video/avc".equalsIgnoreCase(type))continue;
-                    MediaCodecInfo.CodecCapabilities c=info.getCapabilitiesForType(type);
-                    boolean surface=false;
-                    for(int f:c.colorFormats)if(f==MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)surface=true;
-                    if(surface&&c.getVideoCapabilities().areSizeAndRateSupported(w,h,fps))found=true;
-                }
-            }
-            encoderSupport=found?"declared by Android (not started)":"no compatible surface encoder declared";
+            boolean found=CodecCatalog.supported(w,h,fps);
+            encoderSupport=found?"flexible YUV AVC declared (not started)":"exact local YUV AVC mode not declared";
         }catch(RuntimeException e){encoderSupport="capability query unavailable";}
     }
     private void run(UsbManager usb,UsbAccessory selected){

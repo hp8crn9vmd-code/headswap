@@ -25,20 +25,12 @@ final class NativeVideoEngine {
     static Result run(int w,int h,int fps,boolean ar,AtomicBoolean stop)throws Exception{
         if(w<16||h<16||(w&1)!=0||(h&1)!=0||(long)w*h>921600||fps<1||fps>30)
             throw new IllegalArgumentException("local encoder workload outside bound");
-        List<MediaCodecInfo> candidates=new ArrayList<>();
-        for(MediaCodecInfo info:new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()){
-            if(!info.isEncoder())continue;
-            try{
-                MediaCodecInfo.CodecCapabilities cap=info.getCapabilitiesForType("video/avc");
-                boolean flexible=false;for(int f:cap.colorFormats)if(f==MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)flexible=true;
-                if(flexible&&cap.getVideoCapabilities().areSizeAndRateSupported(w,h,fps))candidates.add(info);
-            }catch(IllegalArgumentException ignored){}
-        }
-        candidates.sort(Comparator.comparing((MediaCodecInfo i)->!i.isHardwareAccelerated()).thenComparing(MediaCodecInfo::getName));
+        List<MediaCodecInfo> candidates=CodecCatalog.encoders(w,h,fps);
         if(candidates.isEmpty())throw new IOException("no exact flexible YUV AVC encoder");
         Exception last=null;
+        long budget=SystemClock.elapsedRealtime()+24000;int tries=0;
         for(MediaCodecInfo i:candidates){
-            if(stop.get())throw new IOException("cancelled");
+            if(stop.get()||SystemClock.elapsedRealtime()>=budget||++tries>3)break;
             try{return encode(i,w,h,fps,ar,stop);}
             catch(Exception e){last=e;}
         }
