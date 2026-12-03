@@ -1,0 +1,33 @@
+name: DriveStream LAB APK
+on:
+  push:
+    branches: ['drivestream/lab']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select JDK 17
+        run: |
+          test -x "$JAVA_HOME_17_X64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - name: Check standalone source surface
+        run: |
+          test ! -e android && test ! -e pc-headunit
+          test ! -d app/src/com/yegorkapomidorka
+          ! grep -R -nE 'com\.google\.android\.projection\.gearhead|127\.0\.0\.1:5277|android\.permission\.INTERNET|com\.flyfishxu' app/src app/AndroidManifest.xml
+      - run: bash scripts/setup-sdk.sh
+      - run: bash app/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: DriveStream-LAB-APK
+          path: app/out/
+          if-no-files-found: error
+          retention-days: 14
